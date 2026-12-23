@@ -20,6 +20,7 @@ const fleetStale = time.Minute
 // short-lived one, SSM tunnel included); the call returns at once with
 // Scanning set, and later calls return the results.
 func (m *Manager) Fleet(ctx context.Context, scan bool) (*fleet.Overview, error) {
+	gen := m.folderGen.Load()
 	list, err := m.Contexts()
 	if err != nil {
 		return nil, err
@@ -47,7 +48,7 @@ func (m *Manager) Fleet(ctx context.Context, scan bool) (*fleet.Overview, error)
 	m.fleetMu.Unlock()
 
 	if started {
-		go m.scanFleet(list)
+		go m.scanFleet(gen, list)
 	} else if !scanning && activeIdx >= 0 {
 		// Keep the cluster in use current without a full scan, in the
 		// background: the page gets what is known at once.
@@ -59,9 +60,12 @@ func (m *Manager) Fleet(ctx context.Context, scan bool) (*fleet.Overview, error)
 				defer cancel()
 				fleet.Scan(bg, &c, func(context.Context) (*inspect.Inspector, func(), error) {
 					in, err := m.Current()
+					if err == nil && in.ContextName() != c.Context {
+						err = errors.New("another cluster was chosen while this one was being read")
+					}
 					return in, nil, err
 				})
-				m.store(c)
+				m.store(gen, c)
 			}()
 		}
 	}
@@ -70,24 +74,29 @@ func (m *Manager) Fleet(ctx context.Context, scan bool) (*fleet.Overview, error)
 	return o, nil
 }
 
-func (m *Manager) store(c fleet.Cluster) {
+// store keeps a scan result, unless the kubeconfig folder changed since
+// generation gen: the name may mean another cluster now.
+func (m *Manager) store(gen uint64, c fleet.Cluster) {
 	c.Active = false
 	m.fleetMu.Lock()
-	if m.fleetCache == nil { // cleared when the kubeconfig folder changed
+	defer m.fleetMu.Unlock()
+	if m.folderGen.Load() != gen {
+		return
+	}
+	if m.fleetCache == nil {
 		m.fleetCache = map[string]fleet.Cluster{}
 	}
 	m.fleetCache[c.Context] = c
-	m.fleetMu.Unlock()
 }
 
-func (m *Manager) scanFleet(list []ContextInfo) {
+func (m *Manager) scanFleet(gen uint64, list []ContextInfo) {
 	defer func() {
 		m.fleetMu.Lock()
 		m.fleetScanning = false
 		m.fleetMu.Unlock()
 	}()
 	for _, c := range m.scanContexts(context.Background(), list) {
-		m.store(c)
+		m.store(gen, c)
 	}
 }
 

@@ -35,6 +35,21 @@ describe("fix first", () => {
     const items = fixFirst(health, assess, { system: true, hidden: (k) => k.startsWith("assess|") });
     expect(items.map((i) => i.key)).toEqual(["health|storageclass|gp3", "health|one|Pod|kube-system/aws-node-x"]);
   });
+  it("puts what is down now before assessment findings with the same score", () => {
+    const down = ["a", "b", "c"].map((n) => ({ severity: "Critical", kind: "Deployment", name: `shop/${n}`, message: "0/1 replicas available" }));
+    const h = {
+      findings: down,
+      groups: down.map((f, i) => ({ key: `health|one|Deployment|${f.name}`, title: f.name, severity: "Critical", impact: 68, count: 1, members: [i] })),
+    } as unknown as ClusterHealth;
+    const group = (check: string, severity: string) => ({ key: `assess|${check}|shop`, check, area: "network", title: check, severity, namespace: "shop", impact: 68, count: 1, kinds: { Service: 1 }, members: [] });
+    const a = { findings: [], groups: [group("NET-04", "Medium"), group("NET-01", "High")] } as unknown as AssessReport;
+    expect(fixFirst(h, a, { limit: 4 }).map((i) => i.key)).toEqual([
+      "health|one|Deployment|shop/a",
+      "health|one|Deployment|shop/b",
+      "health|one|Deployment|shop/c",
+      "assess|NET-01|shop",
+    ]);
+  });
   it("pluralises kinds", () => {
     expect(kindPlural("Ingress", 2)).toBe("Ingresses");
     expect(kindPlural("NetworkPolicy", 3)).toBe("NetworkPolicies");

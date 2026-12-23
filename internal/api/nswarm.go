@@ -98,7 +98,7 @@ func (s *Server) saveGET(ctx context.Context, cluster, path string) {
 	} else {
 		s.namespace(rec, req)
 	}
-	if rec.status == http.StatusOK && rec.buf.Len() > 0 {
+	if rec.status == http.StatusOK && rec.buf.Len() > 0 && s.cacheContext() == cluster {
 		s.snaps.Save(cluster, req.URL.Path+"?"+req.URL.Query().Encode(), bytes.TrimSpace(rec.buf.Bytes()))
 	}
 }

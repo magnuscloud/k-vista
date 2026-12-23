@@ -7,17 +7,16 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+
+	"github.com/magnuscloud/k-vista/internal/redact"
 )
 
 // sensitiveName matches env var and key names whose values must never be
 // shown, even from a ConfigMap.
 var sensitiveName = regexp.MustCompile(`(?i)(pass|pwd|secret|token|apikey|api_key|access_key|private|credential|auth|cert|signing)`)
 
-// userinfo matches credentials embedded in a URL (scheme://user:pass@host).
-var userinfo = regexp.MustCompile(`(://[^/@\s:]*):[^@\s/]+@`)
-
-// maskValue hides a value whose name looks sensitive and strips passwords
-// from URLs.
+// maskValue hides a value whose name looks sensitive, and the credentials
+// inside any other value (a URL or connection string with a password).
 func maskValue(name, v string) string {
 	if sensitiveName.MatchString(name) {
 		if v == "" {
@@ -25,7 +24,7 @@ func maskValue(name, v string) string {
 		}
 		return "•••• (hidden)"
 	}
-	return userinfo.ReplaceAllString(v, "$1:****@")
+	return redact.Text(v)
 }
 
 // diffTemplates lists what changed in the pod template from a to b.

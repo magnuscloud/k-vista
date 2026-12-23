@@ -103,6 +103,14 @@ const CachedHeader = "X-KVista-Cached-At"
 // snapWait is how long the live answer gets before a saved one is served.
 const snapWait = 350 * time.Millisecond
 
+// cacheContext names the cluster saved data belongs to now, or "".
+func (s *Server) cacheContext() string {
+	if c, ok := s.insp.(interface{ CacheContext() string }); ok {
+		return c.CacheContext()
+	}
+	return ""
+}
+
 type memResponse struct {
 	hdr    http.Header
 	status int
@@ -119,8 +127,8 @@ func (m *memResponse) Write(b []byte) (int, error) { return m.buf.Write(b) }
 func (s *Server) snap(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cluster := ""
-		if c, ok := s.insp.(interface{ CacheContext() string }); ok && s.snaps != nil {
-			cluster = c.CacheContext()
+		if s.snaps != nil {
+			cluster = s.cacheContext()
 		}
 		if cluster == "" {
 			h(w, r)
@@ -136,7 +144,7 @@ func (s *Server) snap(h http.HandlerFunc) http.HandlerFunc {
 			defer cancel()
 			defer close(done)
 			h(rec, r.WithContext(bg))
-			if rec.status == http.StatusOK && rec.buf.Len() > 0 {
+			if rec.status == http.StatusOK && rec.buf.Len() > 0 && s.cacheContext() == cluster {
 				s.snaps.Save(cluster, key, bytes.TrimSpace(rec.buf.Bytes()))
 			}
 		}()

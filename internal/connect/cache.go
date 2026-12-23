@@ -29,6 +29,16 @@ type swr[T any] struct {
 	inflight map[string]chan struct{}
 }
 
+// clear forgets every kept result. A run still in progress finishes under its
+// own key.
+func (c *swr[T]) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries != nil {
+		c.entries = map[string]*swrEntry[T]{}
+	}
+}
+
 type swrEntry[T any] struct {
 	val        T
 	at         time.Time
@@ -115,18 +125,18 @@ func (c *swr[T]) get(ctx context.Context, key string, refreshAfter, maxAge time.
 	}
 }
 
-func assessKey(context string, o assess.Options) string {
-	return fmt.Sprintf("%s|%s|%t", context, o.Area, o.IncludeSystem)
+func assessKey(cluster string, o assess.Options) string {
+	return fmt.Sprintf("%s|%s|%t", cluster, o.Area, o.IncludeSystem)
 }
 
 // Assess runs the networking, security and configuration assessment on the
 // current cluster (read-only), through the cache.
 func (m *Manager) Assess(ctx context.Context, o assess.Options) (*assess.Report, error) {
-	in, err := m.Current()
+	in, key, err := m.currentKeyed()
 	if err != nil {
 		return nil, err
 	}
-	return m.assessC.get(ctx, assessKey(in.ContextName(), o), assessRefreshAfter, assessMaxAge,
+	return m.assessC.get(ctx, assessKey(key, o), assessRefreshAfter, assessMaxAge,
 		func(ctx context.Context) (*assess.Report, error) { return assess.Run(ctx, in, o) })
 }
 
@@ -140,11 +150,11 @@ const (
 // page asks for it several times in a few seconds, and each run reads the
 // workload's pods, events and logs.
 func (m *Manager) Diagnose(ctx context.Context, t rca.Target) (*rca.Report, error) {
-	in, err := m.Current()
+	in, key, err := m.currentKeyed()
 	if err != nil {
 		return nil, err
 	}
-	return m.rcaC.get(ctx, in.ContextName()+"|"+t.String(), rcaRefreshAfter, rcaMaxAge,
+	return m.rcaC.get(ctx, key+"|"+t.String(), rcaRefreshAfter, rcaMaxAge,
 		func(ctx context.Context) (*rca.Report, error) { return rca.Engine{Inspector: in}.Diagnose(ctx, t) })
 }
 

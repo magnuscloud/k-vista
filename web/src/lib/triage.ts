@@ -111,6 +111,22 @@ export interface FixOptions {
   limit?: number;
 }
 
+const SEVERITY_RANK: Record<string, number> = { Critical: 3, High: 3, Warning: 2, Medium: 2 };
+
+/**
+ * Highest impact first. Many issues share a score, so on a tie the more
+ * severe one leads, then what is failing now (health) before what the
+ * assessment found.
+ */
+function byImpact(x: FixItem, y: FixItem): number {
+  return (
+    y.impact - x.impact ||
+    (SEVERITY_RANK[y.severity] ?? 1) - (SEVERITY_RANK[x.severity] ?? 1) ||
+    Number(y.source === "health") - Number(x.source === "health") ||
+    x.key.localeCompare(y.key)
+  );
+}
+
 /** The issues to fix first across health and the assessment, by impact. */
 export function fixFirst(h: ClusterHealth | undefined, a: AssessReport | undefined, o: FixOptions = {}): FixItem[] {
   const items: FixItem[] = [];
@@ -121,7 +137,7 @@ export function fixFirst(h: ClusterHealth | undefined, a: AssessReport | undefin
   for (const g of a?.groups ?? []) items.push(assessItem(g));
   return items
     .filter((i) => !o.hidden?.(i.key))
-    .sort((x, y) => y.impact - x.impact || x.key.localeCompare(y.key))
+    .sort(byImpact)
     .slice(0, o.limit ?? 10);
 }
 

@@ -22,8 +22,18 @@ type Options struct {
 }
 
 // Diagnose detects the symptom, collects the evidence, matches the rules
-// and returns the report. It only reads from the cluster.
+// and returns the report, with credentials in it hidden. It only reads from
+// the cluster.
 func Diagnose(ctx context.Context, src Source, t Target, o Options) (*Report, error) {
+	rep, err := diagnose(ctx, src, t, o)
+	if err != nil {
+		return nil, err
+	}
+	redactReport(rep)
+	return rep, nil
+}
+
+func diagnose(ctx context.Context, src Source, t Target, o Options) (*Report, error) {
 	if o.Now.IsZero() {
 		o.Now = time.Now()
 	}

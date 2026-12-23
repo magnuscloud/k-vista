@@ -34,14 +34,14 @@ func (m *Manager) finopsInit() {
 // through the cache. The key includes the settings, so changing them takes
 // effect at once.
 func (m *Manager) FinOps(ctx context.Context) (*finops.Report, error) {
-	in, err := m.Current()
+	in, key, err := m.currentKeyed()
 	if err != nil {
 		return nil, err
 	}
 	m.finopsInit()
 	set := m.fo.cfg.Get(in.ContextName())
 	sb, _ := json.Marshal(set)
-	return m.finopsC.get(ctx, in.ContextName()+"|"+string(sb), finopsRefreshAfter, finopsMaxAge,
+	return m.finopsC.get(ctx, key+"|"+string(sb), finopsRefreshAfter, finopsMaxAge,
 		func(ctx context.Context) (*finops.Report, error) {
 			o := finops.Options{Settings: set, Prices: m.fo.prices}
 			// Live AWS prices use the AWS sign-in K-Vista already has for this

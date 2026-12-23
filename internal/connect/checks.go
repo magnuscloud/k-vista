@@ -24,9 +24,14 @@ type ClusterCheck struct {
 	TookMS    int64     `json:"tookMs,omitempty"`
 }
 
-func (m *Manager) setCheck(c ClusterCheck) {
+// setCheck keeps a check result, unless the kubeconfig folder changed since
+// generation gen: the name may mean another cluster now.
+func (m *Manager) setCheck(gen uint64, c ClusterCheck) {
 	m.checkMu.Lock()
 	defer m.checkMu.Unlock()
+	if m.folderGen.Load() != gen {
+		return
+	}
 	if m.checkMap == nil {
 		m.checkMap = map[string]ClusterCheck{}
 	}
@@ -49,6 +54,7 @@ func (m *Manager) Checks() map[string]ClusterCheck {
 // the connection open, so picking a cluster later is instant. It is
 // read-only. Contexts that are already being connected are skipped.
 func (m *Manager) CheckClusters(contexts []string) {
+	gen := m.folderGen.Load()
 	if m.FolderOnly() {
 		// Only the folder's clusters exist now; AWS setup asks to check
 		// its saved ones, which are left out.
@@ -76,7 +82,7 @@ func (m *Manager) CheckClusters(contexts []string) {
 		if cur, ok := m.Checks()[c]; ok && cur.State == "checking" {
 			continue
 		}
-		m.setCheck(ClusterCheck{Context: c, State: "checking"})
+		m.setCheck(gen, ClusterCheck{Context: c, State: "checking"})
 		todo = append(todo, c)
 	}
 	if len(todo) == 0 {
@@ -100,7 +106,7 @@ func (m *Manager) CheckClusters(contexts []string) {
 					res.State, res.Message = "failed", m.explainFor(name, err).Error()
 					res.Reason = failureReason(servers[name], err)
 				}
-				m.setCheck(res)
+				m.setCheck(gen, res)
 			}(name)
 		}
 		wg.Wait()
@@ -218,7 +224,8 @@ func (m *Manager) warmOne(ctx context.Context, name string) error {
 			}
 		}
 	}
-	c, err := kube.New(withContext(m.KubeOptions(), name))
+	opts := withContext(m.KubeOptions(), name)
+	c, err := kube.New(opts)
 	if err == nil {
 		err = probe(ctx, c)
 	}
@@ -230,7 +237,7 @@ func (m *Manager) warmOne(ctx context.Context, name string) error {
 		return err
 	}
 	cn := &conn{name: c.ContextName, insp: c.Inspector(), tunnel: tunnel, cluster: cluster,
-		clientset: c.Clientset, pinned: true, lastUsed: time.Now()}
+		clientset: c.Clientset, pinned: true, lastUsed: time.Now(), id: clusterID(opts, name), gen: gen}
 	m.mu.Lock()
 	if dup := m.conns[name]; dup != nil { // opened meanwhile by Use
 		m.mu.Unlock()
@@ -322,14 +329,14 @@ func (m *Manager) upkeep(c *conn) {
 		}
 		c.nextTry = time.Now().Add(back)
 		m.log.Warn("could not reopen the SSM tunnel", "context", c.name, "err", err, "retry_in", back.String())
-		m.setCheck(ClusterCheck{Context: c.name, State: "failed", Message: err.Error(), Reason: "tunnel_closed", CheckedAt: time.Now().UTC()})
+		m.setCheck(c.gen, ClusterCheck{Context: c.name, State: "failed", Message: err.Error(), Reason: "tunnel_closed", CheckedAt: time.Now().UTC()})
 		return
 	}
 	c.failures = 0
 	m.mu.Lock()
 	c.tunnel = nt
 	m.mu.Unlock()
-	m.setCheck(ClusterCheck{Context: c.name, State: "ok", CheckedAt: time.Now().UTC()})
+	m.setCheck(c.gen, ClusterCheck{Context: c.name, State: "ok", CheckedAt: time.Now().UTC()})
 	m.startInformers(c)
 }
 

@@ -3,6 +3,8 @@ package rca
 import (
 	"regexp"
 	"strings"
+
+	"github.com/magnuscloud/k-vista/internal/redact"
 )
 
 const (
@@ -24,13 +26,15 @@ var noise = regexp.MustCompile(`(?i)(\b0 errors?\b|no errors?\b|error[_ ]?count[
 // different times are de-duplicated.
 var timestampPrefix = regexp.MustCompile(`^\s*\[?\d{4}-\d{2}-\d{2}[T ][0-9:.,]+(Z|[+-]\d{2}:?\d{2})?\]?\s*`)
 
-// reduceLog picks out the error lines and keeps the tail.
+// reduceLog picks out the error lines and keeps the tail. Credentials are
+// hidden first, before lines are cut, so half a password is never left.
 func reduceLog(container string, previous bool, text string) ContainerLog {
 	cl := ContainerLog{Container: container, Previous: previous, ErrorLines: []LogLine{}, Tail: []string{}}
 	text = strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	if text == "" {
 		return cl
 	}
+	text = redact.Text(text)
 	lines := strings.Split(text, "\n")
 	cl.Lines = len(lines)
 	index := map[string]int{} // normalised text -> position in ErrorLines

@@ -20,6 +20,7 @@ import (
 
 	"github.com/magnuscloud/k-vista/internal/inspect"
 	"github.com/magnuscloud/k-vista/internal/metrics"
+	"github.com/magnuscloud/k-vista/internal/redact"
 )
 
 // The "what changed" timeline puts what the cluster (and, where K-Vista can
@@ -928,6 +929,7 @@ func (b *tl) finish() {
 	seen := map[string]bool{}
 	out := es[:0]
 	for _, e := range es {
+		e.Title, e.Detail = redact.Text(e.Title), redact.Text(e.Detail)
 		k := e.At.Format(time.RFC3339) + "|" + e.Object + "|" + e.Title
 		if seen[k] {
 			continue

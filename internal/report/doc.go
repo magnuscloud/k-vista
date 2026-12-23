@@ -12,6 +12,7 @@ import (
 	"github.com/magnuscloud/k-vista/internal/assess"
 	"github.com/magnuscloud/k-vista/internal/inspect"
 	"github.com/magnuscloud/k-vista/internal/rca"
+	"github.com/magnuscloud/k-vista/internal/redact"
 )
 
 // Block is one element of a document.
@@ -79,7 +80,7 @@ func HealthDoc(h *inspect.ClusterHealth, rcas []*rca.Report, a *assess.Report) *
 	}
 	var fr [][]string
 	for _, f := range h.Findings {
-		fr = append(fr, []string{string(f.Severity), f.Kind + " " + f.Name, f.Message})
+		fr = append(fr, []string{string(f.Severity), f.Kind + " " + f.Name, redact.Text(f.Message)})
 	}
 	d.table([]string{"Severity", "Resource", "Finding"}, fr)
 

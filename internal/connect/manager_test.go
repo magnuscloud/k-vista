@@ -192,8 +192,8 @@ func TestContextsMarksAuthenticated(t *testing.T) {
 	}
 	m := New(kube.Options{}, paths, nil)
 	defer m.Close()
-	m.setCheck(ClusterCheck{Context: "ok", State: "ok"})
-	m.setCheck(ClusterCheck{Context: "expired", State: "failed", Message: "sign-in expired"})
+	m.setCheck(0, ClusterCheck{Context: "ok", State: "ok"})
+	m.setCheck(0, ClusterCheck{Context: "expired", State: "failed", Message: "sign-in expired"})
 
 	list, err := m.Contexts()
 	if err != nil {

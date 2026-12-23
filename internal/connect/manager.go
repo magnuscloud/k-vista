@@ -85,7 +85,11 @@ type Manager struct {
 
 // conn is one connected cluster.
 type conn struct {
-	name     string
+	name string
+	// id names the cluster in saved data and gen is the folder generation it
+	// was opened in; together they keep same-named clusters apart.
+	id       string
+	gen      uint64
 	insp     *inspect.Inspector
 	tunnel   *onboard.Tunnel
 	cluster  *onboard.Cluster // set when the context came from K-Vista's AWS setup
@@ -161,6 +165,9 @@ func (m *Manager) SetFolder(dir, source string) {
 	m.fleetMu.Lock()
 	m.fleetCache = nil
 	m.fleetMu.Unlock()
+	m.assessC.clear()
+	m.finopsC.clear()
+	m.rcaC.clear()
 	if m.live != nil {
 		m.live.Notify(live.AllKinds...)
 	}
@@ -337,7 +344,7 @@ func (m *Manager) Use(ctx context.Context, name string) error {
 		m.noteFailure(err)
 		return err
 	}
-	cn := &conn{name: c.ContextName, insp: c.Inspector(), tunnel: tunnel, cluster: cluster, clientset: c.Clientset}
+	cn := &conn{name: c.ContextName, insp: c.Inspector(), tunnel: tunnel, cluster: cluster, clientset: c.Clientset, id: clusterID(opts, name), gen: gen}
 	m.startInformers(cn)
 	m.mu.Lock()
 	m.conns[cn.name] = cn
@@ -458,11 +465,19 @@ func tunnelAlive(t *onboard.Tunnel) bool {
 // Current returns the connected inspector, or an error saying why there is
 // none. It reopens a tunnel that dropped.
 func (m *Manager) Current() (*inspect.Inspector, error) {
+	in, _, err := m.currentKeyed()
+	return in, err
+}
+
+// currentKeyed is Current with the key that results kept for this cluster go
+// under. The inspector and the key come from the same connection, so a switch
+// in between cannot file one cluster's results under another.
+func (m *Manager) currentKeyed() (*inspect.Inspector, string, error) {
 	m.mu.RLock()
 	c, err := m.active, m.err
 	m.mu.RUnlock()
 	if c == nil {
-		return nil, &inspect.ErrNotConnected{Reason: err}
+		return nil, "", &inspect.ErrNotConnected{Reason: err}
 	}
 	if c.tunnel != nil && c.cluster != nil && !tunnelAlive(c.tunnel) {
 		m.switching.Lock()
@@ -471,14 +486,14 @@ func (m *Manager) Current() (*inspect.Inspector, error) {
 			m.log.Warn("SSM tunnel closed; reopening", "context", c.name, "output", c.tunnel.Output())
 			nt, terr := onboard.StartTunnelAuto(context.Background(), m.paths, *c.cluster)
 			if terr != nil {
-				return nil, fmt.Errorf("the SSM tunnel to %s closed and could not be reopened: %w", c.name, terr)
+				return nil, "", fmt.Errorf("the SSM tunnel to %s closed and could not be reopened: %w", c.name, terr)
 			}
 			m.mu.Lock()
 			c.tunnel = nt
 			m.mu.Unlock()
 		}
 	}
-	return c.insp, nil
+	return c.insp, fmt.Sprintf("%d|%s|%s", c.gen, c.id, c.name), nil
 }
 
 // ContextName is the connected context, or "".
@@ -658,22 +673,50 @@ func (m *Manager) Reset(name string) {
 
 // CacheContext names the cluster whose saved data the pages may show: the
 // active one, the one being connected, or the kubeconfig's current context
-// (so saved data is ready while the connection is still opening).
+// (so saved data is ready while the connection is still opening). It is more
+// than the context name, which two kubeconfig folders can share.
 func (m *Manager) CacheContext() string {
 	m.mu.RLock()
 	active, connecting := "", m.connecting
 	if m.active != nil {
-		active = m.active.name
+		active = firstOf(m.active.id, m.active.name)
 	}
 	m.mu.RUnlock()
 	if active != "" {
 		return active
 	}
+	opts := m.KubeOptions()
 	if connecting != "" {
-		return connecting
+		return clusterID(opts, connecting)
 	}
-	if _, current, err := kube.Contexts(m.KubeOptions()); err == nil {
-		return current
+	if _, current, err := kube.Contexts(opts); err == nil && current != "" {
+		return clusterID(opts, current)
 	}
 	return ""
+}
+
+// clusterID names a cluster in data saved on disk: the kubeconfig folder it
+// comes from, its API server and its context name. A server on this machine
+// is a tunnel whose port changes and is shared, so it is left out.
+func clusterID(opts kube.Options, name string) string {
+	server := ""
+	if list, _, err := kube.Contexts(opts); err == nil {
+		for _, c := range list {
+			if c.Name == name && !kube.IsLoopback(c.Server) {
+				server = c.Server
+			}
+		}
+	}
+	folder := ""
+	if opts.FolderOnly() {
+		folder = opts.Folder
+	}
+	return folder + "|" + server + "|" + name
+}
+
+func firstOf(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
