@@ -13,7 +13,7 @@
  *
  * The engine is a Go binary (bin/kvista, with the web UI embedded). This
  * launcher builds it when it is missing or older than the source, then runs
- * it. Building needs Go 1.24+ and npm the first time and after `git pull`.
+ * it. Building needs Go 1.26+ and npm the first time and after `git pull`.
  *
  * `ui --background` keeps K-Vista running after the terminal closes; `stop`
  * (or Quit in the UI) ends it. Update in the UI fast-forwards this git clone
@@ -220,7 +220,7 @@ function build(log, out) {
   const missing = ["go", "npm"].filter((t) => !have(t));
   if (missing.length) {
     throw new Error(`Building K-Vista needs ${missing.join(" and ")} on your PATH.\n` +
-      "  Go:      https://go.dev/dl/ (1.24 or later)\n" +
+      "  Go:      https://go.dev/dl/ (1.26 or later)\n" +
       "  Node/npm: https://nodejs.org/ (18 or later)");
   }
   const web = path.join(ROOT, "web");

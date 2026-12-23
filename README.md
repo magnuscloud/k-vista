@@ -25,7 +25,7 @@ Check these before the first `node kvista.cjs ui`. Commands are for Windows Powe
 
 - [ ] **Git**: to clone and update. `winget install --id Git.Git -e`
 - [ ] **Node.js 18+**: runs the `kvista.cjs` launcher. `winget install --id OpenJS.NodeJS.LTS -e`
-- [ ] **Go 1.24+** (go.mod needs 1.24.7): the launcher builds the engine on first run and after a `git pull` that changed code. `winget install --id GoLang.Go -e`
+- [ ] **Go 1.26+** (Go 1.21 or later also works: it downloads the version go.mod asks for): the launcher builds the engine on first run and after a `git pull` that changed code. `winget install --id GoLang.Go -e`
 - [ ] **AWS CLI v2** *(EKS only)*: EKS tokens and SSM tunnels. `winget install --id Amazon.AWSCLI -e`
 - [ ] **Session Manager plugin** *(private EKS clusters only)*: `winget install --id Amazon.SessionManagerPlugin -e`
 - [ ] **AWS access** *(EKS only)*: an AWS SSO (IAM Identity Center) start URL, or a pasted STS session. A read-only role is enough (`ReadOnlyAccess` or `ViewOnlyAccess` + EKS read). For private clusters the role also needs `ssm:StartSession` on the bastion and `ssm:TerminateSession` on its own sessions.
@@ -82,7 +82,7 @@ The version (now **0.6.0**) shows at the top of the UI, beside the name, as `v0.
 
 The number is kept by hand in `internal/version/version.go`. Raise it with every change pushed to `main`: the third number for fixes, the second for features. End the commit subject with it in brackets, like `Add region picker (0.6.0)`.
 
-The first run (and the first run after a `git pull` that changed the code) builds the engine, so you need **Go 1.24+** and **Node.js 18+** on your PATH. After that, start-up is instant.
+The first run (and the first run after a `git pull` that changed the code) builds the engine, so you need **Go 1.26+** and **Node.js 18+** on your PATH. After that, start-up is instant.
 
 No kubeconfig yet? Use **Connect AWS** in the UI (see [below](#connect-amazon-eks-through-aws-sso)): sign in with AWS SSO and K-Vista finds your EKS clusters and sets up access.
 
@@ -423,7 +423,7 @@ Built for slow private clusters: types are discovered once and cached for two mi
 
 | Component | Technology |
 |---|---|
-| Core engine | Go 1.24 |
+| Core engine | Go 1.27 |
 | Kubernetes integration | client-go |
 | CLI | Cobra |
 | Frontend | React 19 + TypeScript, Vite |
@@ -441,7 +441,7 @@ See [docs/architecture.md](docs/architecture.md) for the code layout and design 
 
 ### Prerequisites
 
-- Go 1.24+
+- Go 1.26+
 - Node.js 22+ (only to build the UI)
 - A kubeconfig with read access to a cluster, **or** use `--demo` to try K-Vista with a built-in synthetic cluster
 

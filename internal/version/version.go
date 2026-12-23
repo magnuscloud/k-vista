@@ -8,7 +8,7 @@ import "strings"
 // commit subject with it in brackets, e.g. "Add region picker (0.6.0)".
 // The UI shows it at the top, `kvista version` and `kvista --version` print
 // it, and Update reads it from main to say which version is waiting.
-const Version = "0.14.1"
+const Version = "0.14.2"
 
 // Commit and Date are set at build time, for example:
 //

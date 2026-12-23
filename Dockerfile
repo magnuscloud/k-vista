@@ -9,7 +9,7 @@ COPY web/ ./
 RUN npm run build
 
 # ---- Engine ------------------------------------------------------------------
-FROM golang:1.24-alpine AS build
+FROM golang:1.27-alpine AS build
 # The version comes from internal/version/version.go; this adds the commit.
 ARG COMMIT=none
 WORKDIR /src
