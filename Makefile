@@ -3,15 +3,13 @@
 BINARY  := kvista
 PKG     := github.com/magnuscloud/k-vista
 # The version is kept in internal/version/version.go; builds add the commit.
-VERSION := $(shell sed -n 's/^const Version = "\(.*\)"/\1/p' internal/version/version.go)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
-IMAGE   ?= kvista:$(VERSION)
 
-.PHONY: refresh-prices help build build-go ui test test-go test-ui test-launcher lint run demo docker clean
+.PHONY: refresh-prices help build build-go ui test test-go test-ui test-launcher lint run demo clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -47,9 +45,6 @@ run: build-go ## Run the server against the current kubeconfig context
 
 demo: build ## Run the server against the built-in synthetic cluster
 	./bin/$(BINARY) serve --demo
-
-docker: ## Build the container image
-	docker build -t $(IMAGE) --build-arg COMMIT=$(COMMIT) .
 
 clean: ## Remove build output
 	go clean

@@ -49,7 +49,6 @@ type Server struct {
 	explain *explain.Explainer // nil: "Explain this" is hidden
 	snaps   *Snapshots         // nil: nothing is saved to disk
 	slots   chan struct{}      // concurrent log streams
-	hosts   []string           // extra host names the API answers at (see guard)
 	slotsMu sync.Once
 }
 
@@ -105,8 +104,7 @@ type Option func(*Server)
 
 // WithSetup mounts the local onboarding API (AWS SSO sign-in, EKS
 // discovery, context switching) under /api/v1/setup/. It writes local
-// files only, never to a cluster, and is offered only when K-Vista listens on
-// a loopback address.
+// files only, never to a cluster.
 func WithSetup(h http.Handler) Option { return func(s *Server) { s.setup = h } }
 
 // AppPrefix is where WithApp's handler is mounted.

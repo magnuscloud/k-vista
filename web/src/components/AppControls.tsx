@@ -16,9 +16,8 @@ import {
 const RESTART_WAIT_MS = 90_000;
 
 /**
- * Update and Quit, at the right of the top bar. Hidden when K-Vista runs in
- * a container. Update checks main, lists the new commits, then updates this
- * copy, rebuilds and restarts; the page reloads by itself. Quit stops
+ * Update and Quit, at the right of the top bar. Update checks
+ * main, lists the new commits, then updates this copy, rebuilds and restarts; the page reloads by itself. Quit stops
  * K-Vista on this computer and shows how to start it again.
  */
 export function AppControls() {

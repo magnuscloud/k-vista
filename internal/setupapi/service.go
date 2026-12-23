@@ -2,9 +2,8 @@
 // sign-in, account and role selection, EKS and bastion discovery, and
 // writing kubeconfig contexts, plus switching the connected context.
 //
-// It is only mounted when K-Vista serves on a loopback address (the
-// launcher's `node kvista.cjs ui`), and every request must come from that
-// address: these endpoints change local files, never a cluster.
+// K-Vista only listens on a loopback address, and every request must come
+// from that address: these endpoints change local files, never a cluster.
 package setupapi
 
 import (

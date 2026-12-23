@@ -221,7 +221,7 @@ func postBody(h http.Handler, path string, local bool, body string) *httptest.Re
 }
 
 func TestQuit(t *testing.T) {
-	c := New(Options{Version: "v1", Loopback: true})
+	c := New(Options{Version: "v1"})
 	c.delay = time.Millisecond
 	h := c.Handler()
 
@@ -258,26 +258,12 @@ func TestQuit(t *testing.T) {
 	}
 }
 
-func TestContainerHasNoQuitOrUpdate(t *testing.T) {
-	c := New(Options{Version: "v1", Loopback: true, Container: true, Root: "/src"})
-	st := c.Status()
-	if st.Quit || st.Update.Kind != "container" || !strings.Contains(st.Update.Message, "image") || c.Updater() != nil {
-		t.Fatalf("status: %+v", st)
-	}
-	if rec := post(c.Handler(), Prefix+"/quit", true); rec.Code != http.StatusForbidden {
-		t.Fatalf("quit in a container = %d", rec.Code)
-	}
-	if rec := post(c.Handler(), Prefix+"/update/apply", true); rec.Code != http.StatusConflict {
-		t.Fatalf("apply in a container = %d", rec.Code)
-	}
-}
-
 func TestNotLauncherExplainsUpdate(t *testing.T) {
-	c := New(Options{Version: "v1", Loopback: true})
+	c := New(Options{Version: "v1"})
 	if st := c.Status(); st.Update.Kind != "unavailable" || !strings.Contains(st.Update.Message, "node kvista.cjs ui") {
 		t.Fatalf("status: %+v", st)
 	}
-	c = New(Options{Version: "v1", Loopback: true, Root: "/src"})
+	c = New(Options{Version: "v1", Root: "/src"})
 	if c.Updater() == nil {
 		t.Fatal("launcher-started K-Vista should be able to update")
 	}
@@ -287,7 +273,7 @@ func TestUpdateRestartExitCode(t *testing.T) {
 	local, upstream := repos(t)
 	commit(t, upstream, "kvista.cjs", "// v2\n", "second")
 	run(t, upstream, "push", "-q", "origin", "main")
-	c := New(Options{Version: "v1", Loopback: true, Root: local})
+	c := New(Options{Version: "v1", Root: local})
 	c.delay = time.Millisecond
 	c.upd.Build = func(context.Context) error { return nil }
 	c.upd.Verify = func(context.Context) (string, error) { return "v2", nil }

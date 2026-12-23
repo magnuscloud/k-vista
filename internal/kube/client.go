@@ -1,15 +1,13 @@
 // Package kube builds Kubernetes API clients for K-Vista.
 //
 // K-Vista works with any conformant cluster (EKS, AKS, GKE, on-prem). It
-// authenticates with whatever the kubeconfig or in-cluster service account
-// provides, so access is always bounded by the caller's Kubernetes RBAC.
+// authenticates with whatever the kubeconfig provides, so access is always bounded by the caller's Kubernetes RBAC.
 package kube
 
 import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"sort"
 
 	"k8s.io/client-go/kubernetes"
@@ -82,8 +80,7 @@ type Client struct {
 	Config *rest.Config
 }
 
-// New returns a client. It tries the kubeconfig first and falls back to the
-// in-cluster service account when running inside a Pod.
+// New returns a client. It connects with the kubeconfig that opts selects.
 func New(opts Options) (*Client, error) {
 	cfg, ctxName, err := restConfig(opts)
 	if err != nil {
@@ -211,7 +208,7 @@ func restConfig(opts Options) (*rest.Config, string, error) {
 	loader, _, ferr := load(opts)
 	if ferr != nil {
 		// Only the folder's clusters count, so there is no falling back to
-		// another kubeconfig or the in-cluster account.
+		// another kubeconfig.
 		return nil, "", ferr
 	}
 
@@ -225,21 +222,13 @@ func restConfig(opts Options) (*rest.Config, string, error) {
 		return cfg, name, nil
 	}
 
-	// Fall back to in-cluster config only when no kubeconfig was requested.
-	if opts.Kubeconfig == "" && opts.Folder == "" && os.Getenv("KUBERNETES_SERVICE_HOST") != "" {
-		inCluster, icErr := rest.InClusterConfig()
-		if icErr == nil {
-			return inCluster, "in-cluster", nil
-		}
-	}
 	if clientcmd.IsEmptyConfig(err) {
 		return nil, "", ErrNoKubeconfig
 	}
 	return nil, "", fmt.Errorf("loading kubeconfig: %w", err)
 }
 
-// ErrNoKubeconfig means no kubeconfig was found and K-Vista is not running
-// inside a cluster, so there is nothing to connect to.
+// ErrNoKubeconfig means no kubeconfig was found, so there is nothing to connect to.
 var ErrNoKubeconfig = errors.New("no Kubernetes cluster configured: no kubeconfig found " +
 	"(connect your EKS clusters with Connect AWS in the UI or `kvista aws login`, set KUBECONFIG, " +
 	"pass --kubeconfig or --context, or use --demo for the sample cluster)")

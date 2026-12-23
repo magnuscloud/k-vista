@@ -30,7 +30,6 @@ func TestKubeconfigFolderAtRuntime(t *testing.T) {
 	srv := fakeAPIServer(t)
 	dir := t.TempDir()
 	t.Setenv("KUBECONFIG", filepath.Join(dir, "none"))
-	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	folder := filepath.Join(dir, "kubeconfigs")
 	if err := os.Mkdir(folder, 0o700); err != nil {
 		t.Fatal(err)
@@ -125,7 +124,6 @@ func TestExplainFolder(t *testing.T) {
 func TestFolderHidesOtherKubeconfigs(t *testing.T) {
 	srv := fakeAPIServer(t)
 	dir := t.TempDir()
-	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	own := filepath.Join(dir, "config")
 	writeKubeconfig(t, own, map[string]string{"mine": srv.URL}, "mine")
 	t.Setenv("KUBECONFIG", own)

@@ -8,26 +8,10 @@ import (
 	"strings"
 )
 
-// WithAllowedHosts lets the API answer at these host names too, for example
-// the name of an Ingress in front of an in-cluster K-Vista. localhost and IP
-// addresses are always allowed; "*" turns the host check off.
-func WithAllowedHosts(hosts ...string) Option {
-	return func(s *Server) {
-		for _, h := range hosts {
-			for _, part := range strings.Split(h, ",") {
-				if part = strings.ToLower(strings.TrimSpace(part)); part != "" {
-					s.hosts = append(s.hosts, part)
-				}
-			}
-		}
-	}
-}
-
 // guard protects every /api/ route, reads and writes alike, from web pages
 // other than K-Vista's own:
 //
-//   - The Host header must be localhost, an IP address or a name given with
-//     WithAllowedHosts. A page that rebinds its own DNS name to 127.0.0.1
+//   - The Host header must be localhost or an IP address. A page that rebinds its own DNS name to 127.0.0.1
 //     (DNS rebinding) still sends its own name as Host, so it is refused.
 //   - A request a browser marks as coming from another site (Sec-Fetch-Site)
 //     or from another origin (Origin) is refused.
@@ -55,14 +39,14 @@ func (s *Server) guard(next http.Handler) http.Handler {
 }
 
 var (
-	errForeignHost   = errors.New("K-Vista's API only answers at localhost or an IP address (open K-Vista at http://127.0.0.1, or start it with --allowed-host for another name)")
+	errForeignHost   = errors.New("K-Vista's API only answers at localhost or an IP address (open K-Vista at http://127.0.0.1)")
 	errCrossSite     = errors.New("cross-site request refused")
 	errCrossOrigin   = errors.New("cross-origin request refused")
 	errMissingHeader = errors.New("missing X-KVista-Request header or JSON body")
 )
 
 func (s *Server) checkRequest(r *http.Request) error {
-	if !s.hostAllowed(r.Host) {
+	if !hostAllowed(r.Host) {
 		return errForeignHost
 	}
 	switch strings.ToLower(r.Header.Get("Sec-Fetch-Site")) {
@@ -86,9 +70,8 @@ func (s *Server) checkRequest(r *http.Request) error {
 
 // hostAllowed reports whether the API may answer a request sent to host
 // (the Host header, with or without a port). DNS rebinding needs a DNS name
-// the attacker controls, so IP addresses are safe to allow; that keeps
-// http://<pod or LAN IP>:8080 working for K-Vista in a container.
-func (s *Server) hostAllowed(hostport string) bool {
+// the attacker controls, so IP addresses are safe to allow.
+func hostAllowed(hostport string) bool {
 	h := hostport
 	if host, _, err := net.SplitHostPort(hostport); err == nil {
 		h = host
@@ -97,13 +80,5 @@ func (s *Server) hostAllowed(hostport string) bool {
 	if h == "" {
 		return false
 	}
-	if h == "localhost" || strings.HasSuffix(h, ".localhost") || net.ParseIP(h) != nil {
-		return true
-	}
-	for _, a := range s.hosts {
-		if a == "*" || a == h {
-			return true
-		}
-	}
-	return false
+	return h == "localhost" || strings.HasSuffix(h, ".localhost") || net.ParseIP(h) != nil
 }

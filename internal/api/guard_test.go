@@ -171,23 +171,14 @@ func TestWritesNeedThePagesHeader(t *testing.T) {
 	}
 }
 
-func TestAllowedHosts(t *testing.T) {
-	h, _ := guarded(t, WithAllowedHosts("kvista.corp.example, other.example"))
-	for _, host := range []string{"kvista.corp.example", "KVista.Corp.Example:443", "other.example", "10.0.0.5:8080", "[::1]:8080", "localhost:8080", "app.localhost:8080"} {
+func TestLocalHostsAreAllowed(t *testing.T) {
+	h, _ := guarded(t)
+	for _, host := range []string{"127.0.0.1:8080", "LOCALHOST:8080", "[::1]:8080", "localhost:8080", "app.localhost:8080"} {
 		req := localRequest(http.MethodGet, "/api/v1/info")
 		req.Host = host
 		if rec := send(h, req); rec.Code != http.StatusOK {
 			t.Errorf("Host %q = %d", host, rec.Code)
 		}
-	}
-	req := localRequest(http.MethodGet, "/api/v1/info")
-	req.Host = "evil.example"
-	if rec := send(h, req); rec.Code != http.StatusForbidden {
-		t.Errorf("Host evil.example = %d", rec.Code)
-	}
-	h, _ = guarded(t, WithAllowedHosts("*"))
-	if rec := send(h, req); rec.Code != http.StatusOK {
-		t.Errorf("Host evil.example with * = %d", rec.Code)
 	}
 }
 

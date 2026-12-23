@@ -64,7 +64,7 @@ Workload checks run once per controller template (Deployment, StatefulSet, Daemo
 
 ## Cluster access (`internal/kube`)
 
-Standard kubeconfig loading rules (`--kubeconfig`, `$KUBECONFIG`, `~/.kube/config`) with an optional `--context`, falling back to the in-cluster service account. Client-side rate limits (20 QPS, burst 40) keep K-Vista from adding load to a cluster that may already be struggling.
+Standard kubeconfig loading rules (`--kubeconfig`, `$KUBECONFIG`, `~/.kube/config`) with an optional `--context`. Client-side rate limits (20 QPS, burst 40) keep K-Vista from adding load to a cluster that may already be struggling.
 
 ## AWS onboarding (`internal/onboard`, `internal/connect`, `internal/setupapi`)
 
@@ -75,7 +75,7 @@ K-Vista can build cluster access from an AWS SSO sign-in, following Wayfinder's 
 - **Discovery** runs a bounded worker pool (6 accounts x 6 regions): `ec2:DescribeRegions` for the enabled regions, `eks:ListClusters` and `DescribeCluster`, `eks:ListAccessEntries` to check the SSO role is mapped, and for private endpoints `ec2:DescribeInstances` and `ssm:DescribeInstanceInformation` to rank bastion hosts. Errors in one account or region are reported, not fatal.
 - **Configure** writes `~/.kvista/aws/config` (sso-session plus one profile per account and role) and `~/.kvista/kubeconfig` (exec plugin `aws eks get-token` with `AWS_CONFIG_FILE`/`AWS_PROFILE`; SSM clusters point at `127.0.0.1:<port>` with `tls-server-name`).
 - **`connect.Manager`** implements the API's `Inspector` by delegating to the current cluster. `Use(context)` opens the SSM tunnel when the context needs one, probes the API server, and only then swaps, so a failed switch keeps the working connection. A dropped tunnel is reopened on the next request.
-- **`setupapi`** exposes this to the UI under `/api/v1/setup/`, mounted only on loopback listeners, with Host, header and Origin checks. Long steps (sign-in approval, discovery) run in the background and the UI polls their status.
+- **`setupapi`** exposes this to the UI under `/api/v1/setup/`, with Host, header and Origin checks. Long steps (sign-in approval, discovery) run in the background and the UI polls their status.
 
 All of these are interfaces over the AWS SDK, so the tests run against fakes; nothing in CI talks to AWS.
 

@@ -51,12 +51,16 @@ func isLoopback(addr string) bool {
 func newServeCommand(g *globalOptions) *cobra.Command {
 	var addr string
 	var verbose bool
-	var allowedHosts []string
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the read-only API server and web UI",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// K-Vista has no sign-in of its own, so only this computer may
+			// reach it.
+			if !isLoopback(addr) {
+				return fmt.Errorf("K-Vista runs only on your own computer: --addr must be a local address such as 127.0.0.1:8080, not %q", addr)
+			}
 			// Quiet by default: only real problems reach the terminal. The UI
 			// already shows cluster errors, so request and engine logs are
 			// for --verbose only.
@@ -108,31 +112,23 @@ func newServeCommand(g *globalOptions) *cobra.Command {
 				engine = mgr
 				opts = append(opts, api.WithSnapshots(api.NewSnapshots(filepath.Join(paths.Home, "cache"))))
 				// The setup API (AWS sign-in, discovery, writing kubeconfig)
-				// is only for a browser on this machine.
-				if isLoopback(addr) {
-					svc, err := setupapi.New(paths, mgr, log)
-					if err != nil {
-						return err
-					}
-					svc.BaseCtx = ctx
-					go svc.WarmOnStart()
-					opts = append(opts, api.WithSetup(svc.Handler()))
+				// is for a browser on this machine.
+				svc, err := setupapi.New(paths, mgr, log)
+				if err != nil {
+					return err
 				}
+				svc.BaseCtx = ctx
+				go svc.WarmOnStart()
+				opts = append(opts, api.WithSetup(svc.Handler()))
 			}
 			// "Explain this" stays off unless an AI endpoint is configured.
 			if e := explain.FromEnv(); e.Enabled() {
 				opts = append(opts, api.WithExplainer(e))
 			}
 			// Quit and Update in the UI (see package appctl).
-			ctrl := appctl.FromEnv(version.Build(), isLoopback(addr))
+			ctrl := appctl.FromEnv(version.Build())
 			opts = append(opts, api.WithApp(ctrl.Handler()))
 			go ctrl.CheckEvery(ctx, 8*time.Second, 6*time.Hour)
-			// The API answers only at localhost and IP addresses unless more
-			// names are given (stops DNS rebinding; see api.WithAllowedHosts).
-			if env := os.Getenv("KVISTA_ALLOWED_HOSTS"); env != "" {
-				allowedHosts = append(allowedHosts, env)
-			}
-			opts = append(opts, api.WithAllowedHosts(allowedHosts...))
 			server := api.NewServer(engine, web.FS(), log, opts...).WithLive(hub)
 			go server.SnapshotNamespaces(ctx)
 			srv := &http.Server{
@@ -182,8 +178,7 @@ func newServeCommand(g *globalOptions) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "log every API request and cluster error to the terminal")
-	cmd.Flags().StringVar(&addr, "addr", "127.0.0.1:8080", "listen address (use 0.0.0.0:8080 inside a cluster)")
-	cmd.Flags().StringSliceVar(&allowedHosts, "allowed-host", nil, "host name the API may also answer at, such as an Ingress name (localhost and IP addresses always work; also KVISTA_ALLOWED_HOSTS)")
+	cmd.Flags().StringVar(&addr, "addr", "127.0.0.1:8080", "local address to listen on (127.0.0.1 or localhost only)")
 	return cmd
 }
 

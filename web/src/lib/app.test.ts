@@ -30,15 +30,13 @@ const status = (p: Partial<AppStatus>): AppStatus => ({
   instance: "i1",
   version: "abc1234",
   background: false,
-  container: false,
   quit: true,
   update: update({}),
   ...p,
 });
 
 describe("app controls", () => {
-  it("hides Update and Quit in a container", () => {
-    expect(showControls(status({ container: true, quit: false }))).toEqual({ update: false, quit: false });
+  it("shows Update and Quit once K-Vista answers", () => {
     expect(showControls(status({}))).toEqual({ update: true, quit: true });
     expect(showControls(status({ quit: false }))).toEqual({ update: true, quit: false });
     expect(showControls(null)).toEqual({ update: false, quit: false });

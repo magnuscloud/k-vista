@@ -74,7 +74,7 @@ The top bar has two buttons:
 - **Update** checks `main` on GitHub for a newer K-Vista, lists what changed, and on **Update and restart** pulls it (fast-forward only), rebuilds and restarts. The page reloads by itself. If the build fails, your clone goes back to where it was and K-Vista keeps running the old version. It shows **Update (N new)** when it finds new commits; it checks a few seconds after start and then every 6 hours.
 - **Quit** stops K-Vista (and any SSM tunnels it opened). Start it again with `node kvista.cjs ui` or your shortcut.
 
-Update works only when K-Vista was started with `node kvista.cjs ui` from a git clone on branch `main` with no uncommitted changes to tracked files; otherwise the button explains what is in the way. It needs `git` on your PATH and uses your normal git sign-in without asking for a password. In a container (the Docker image or the in-cluster deployment) both buttons are hidden, because you update by deploying a newer image.
+Update works only when K-Vista was started with `node kvista.cjs ui` from a git clone on branch `main` with no uncommitted changes to tracked files; otherwise the button explains what is in the way. It needs `git` on your PATH and uses your normal git sign-in without asking for a password.
 
 ### Version
 
@@ -415,7 +415,7 @@ Built for slow private clusters: types are discovered once and cached for two mi
 │  API server · Inspector (Phase 1)                       │
 │  Diagnostic orchestrator · Rule engine · RCA (Phase 2+) │
 └────────────┬────────────────────────────────────────────┘
-             │ client-go (kubeconfig or in-cluster SA, bounded by RBAC)
+             │ client-go (your kubeconfig, bounded by RBAC)
 ┌────────────▼────────────────────────────────────────────┐
 │     Kubernetes clusters: EKS · AKS · GKE · on-prem      │
 └─────────────────────────────────────────────────────────┘
@@ -430,7 +430,7 @@ Built for slow private clusters: types are discovered once and cached for two mi
 | Metrics (Phase 2+) | Metrics Server / Prometheus |
 | Logs (Phase 2+) | Kubernetes API / Loki |
 | AI explanations (Phase 2+) | Pluggable LLM integration |
-| Packaging | Single binary with embedded UI, Docker image, Kubernetes manifest (Helm planned) |
+| Packaging | Single binary with embedded UI, run on your own computer |
 | Authentication | Kubernetes RBAC / cloud IAM via kubeconfig |
 
 See [docs/architecture.md](docs/architecture.md) for the code layout and design decisions.
@@ -531,28 +531,17 @@ All endpoints are `GET`. Any other method returns `405`, except the local setup 
 | `/api/v1/clusters[?scan=1]` | Every context's health and assessment summary; `scan=1` starts a background scan |
 | `/healthz` | Liveness |
 
-The **setup API** (`/api/v1/setup/...`: AWS sign-in, discovery, writing kubeconfig, switching context) is mounted only when K-Vista listens on a loopback address. It accepts requests only with a loopback `Host`, and its `POST`s need an `X-KVista-Request: 1` header and a JSON body, which other websites cannot send. It writes K-Vista's own files on your machine, never to a cluster.
+The **setup API** (`/api/v1/setup/...`: AWS sign-in, discovery, writing kubeconfig, switching context) accepts requests only with a loopback `Host`, and its `POST`s need an `X-KVista-Request: 1` header and a JSON body, which other websites cannot send. It writes K-Vista's own files on your machine, never to a cluster.
 
-The **app API** (`GET /api/v1/app` for status; `POST /api/v1/app/quit`, `/api/v1/app/update/check` and `/api/v1/app/update/apply`) backs the Quit and Update buttons. Its `POST`s have the same loopback-only checks as the setup API, and Quit and Update are refused when K-Vista listens on a non-loopback address or runs in a container. Quit and Update also need `{"confirm": true}` as the body; the UI sends it only from the confirm button of its Quit and Update dialogs, and `node kvista.cjs stop` sends it for you.
+The **app API** (`GET /api/v1/app` for status; `POST /api/v1/app/quit`, `/api/v1/app/update/check` and `/api/v1/app/update/apply`) backs the Quit and Update buttons. Its `POST`s have the same loopback-only checks as the setup API. Quit and Update also need `{"confirm": true}` as the body; the UI sends it only from the confirm button of its Quit and Update dialogs, and `node kvista.cjs stop` sends it for you.
 
 **Protection from other websites.** Every `/api/` request, reads included, is refused with `403` when:
 
-- its `Host` is not `localhost`, an IP address or a name given with `--allowed-host` (or `KVISTA_ALLOWED_HOSTS`, comma-separated; `*` turns this check off). A page that points its own DNS name at 127.0.0.1 (DNS rebinding) still sends its own name, so it can't read or call the API.
+- its `Host` is not `localhost` or an IP address. A page that points its own DNS name at 127.0.0.1 (DNS rebinding) still sends its own name, so it can't read or call the API.
 - the browser marks it as coming from another site or origin (`Sec-Fetch-Site`, `Origin`).
 - it is not a `GET` or `HEAD` and lacks `X-KVista-Request: 1` and a JSON body.
 
-The UI served by K-Vista and the Vite dev server (`npm run dev`, which proxies `/api` with the browser's own `Host`) pass these checks. If you put K-Vista in a cluster behind an Ingress name instead of `port-forward`, start it with `--allowed-host <that name>`.
-
-### Run inside a cluster
-
-```bash
-make docker IMAGE=<registry>/kvista:0.5.0 && docker push <registry>/kvista:0.5.0
-# edit the image in deploy/kubernetes/kvista.yaml, then:
-kubectl apply -f deploy/kubernetes/kvista.yaml
-kubectl -n kvista port-forward svc/kvista 8080:80
-```
-
-The bundled ClusterRole grants only `get`, `list` and `watch` (plus `get` on `pods/log` for root-cause analysis). It does not grant access to Secrets; see the comment in the manifest.
+The UI served by K-Vista and the Vite dev server (`npm run dev`, which proxies `/api` with the browser's own `Host`) pass these checks.
 
 ### Develop
 
@@ -567,10 +556,10 @@ make lint
 
 ## Security model
 
-- **Read-only by construction.** The engine issues only GET/LIST calls (and reads logs); the HTTP server rejects all non-GET methods; the in-cluster role has no write verbs. RCA fixes are suggestions only.
+- **Read-only by construction.** The engine issues only GET/LIST calls (and reads logs); the HTTP server rejects all non-GET methods. RCA fixes are suggestions only.
 - **Secret values never leave the cluster.** Root-cause analysis lists only the *names* of a Secret's keys; env vars from Secrets appear as references, and values whose names look sensitive (passwords, tokens) or URLs with credentials are masked even when they come from a ConfigMap or plain env. Credentials written in log lines, events and container messages (`password=...`, URLs with a password, Authorization headers, common token formats) are masked in root-cause analysis, the timeline and exported reports; a password written as plain prose cannot be recognised. The live **Logs** view shows the log as it is.
-- **Bounded by your RBAC.** K-Vista acts with the identity in your kubeconfig (or its service account), so it can never see more than you can.
-- **Local by default.** `kvista serve` binds to `127.0.0.1`. Expose it deliberately, behind your own authentication, if you need to. The AWS setup API is only offered on loopback addresses.
+- **Bounded by your RBAC.** K-Vista acts with the identity in your kubeconfig, so it can never see more than you can.
+- **Local only.** K-Vista has no sign-in of its own, so it runs only on your own computer: `kvista serve` listens on `127.0.0.1` and refuses any address that other machines could reach. It is not meant to be installed in a cluster.
 - **No stored secrets.** AWS access uses short-lived SSO role credentials held in memory and EKS tokens from `aws eks get-token`; the only secret on disk is the SSO token in the AWS CLI's own cache. Nothing secret is ever written to the repository.
 - **Future writes are approval-gated.** Remediation (Phase 5) will be a separate, opt-in module with its own RBAC role, explicit per-action approval and an audit log.
 
@@ -586,13 +575,12 @@ internal/inspect/    Engine: reads cluster state and classifies health
 internal/rca/        Root-cause analysis: evidence collection, rule engine, suggested fixes
 internal/report/     Markdown and PDF health/RCA reports
 internal/explain/    Optional "Explain this" provider interface (none bundled)
-internal/kube/       client-go configuration (kubeconfig / in-cluster)
+internal/kube/       client-go configuration (kubeconfig)
 internal/onboard/    AWS SSO sign-in, account/role listing, EKS and bastion discovery, kubeconfig and SSM tunnels
 internal/connect/    Current connection: context switching and tunnels
 internal/setupapi/   Local setup API for the Connect AWS page
 internal/demo/       Synthetic sample cluster for demos and development
 internal/version/    Version (kept by hand) and build metadata
 web/                 React + TypeScript UI (embedded into the binary)
-deploy/kubernetes/   In-cluster manifest with read-only RBAC
 docs/                Architecture notes
 ```

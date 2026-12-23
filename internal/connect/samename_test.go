@@ -54,7 +54,6 @@ func namespaceServer(t *testing.T, ns string, assessed *atomic.Int32) string {
 func TestSameNameInAnotherFolderSharesNothing(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("KUBECONFIG", filepath.Join(dir, "none"))
-	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	m := New(kube.Options{}, onboard.PathsIn(filepath.Join(dir, "kvista")), nil)
 	defer m.Close()
 

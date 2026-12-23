@@ -206,7 +206,6 @@ func TestFolderReplacesOwnKubeconfig(t *testing.T) {
 
 func TestFolderOnlyPicksFirstContext(t *testing.T) {
 	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "none"))
-	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	dir := t.TempDir()
 	write(t, dir, "b.yaml", single)
 	write(t, dir, "a.yaml", single)
@@ -215,8 +214,7 @@ func TestFolderOnlyPicksFirstContext(t *testing.T) {
 		t.Fatalf("current = %q, %v", current, err)
 	}
 	// An empty folder gives no cluster, and says why, without falling back
-	// to another kubeconfig or the in-cluster account.
-	t.Setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
+	// to another kubeconfig.
 	empty := t.TempDir()
 	write(t, empty, "notes.txt", "hello: [\n")
 	list, _, err := Contexts(Options{Folder: empty})

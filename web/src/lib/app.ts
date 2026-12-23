@@ -8,7 +8,6 @@ export interface Commit {
 
 export type UpdateKind =
   | "unavailable"
-  | "container"
   | "unknown"
   | "no-git"
   | "not-git"
@@ -51,7 +50,6 @@ export interface AppStatus {
   instance: string;
   version: string;
   background: boolean;
-  container: boolean;
   /** Quit is offered (K-Vista runs on this computer, not as a service). */
   quit: boolean;
   update: UpdateState;
@@ -119,7 +117,7 @@ export function versionLabel(version: string | undefined): string {
 
 /** Whether the top bar shows Update and Quit at all. */
 export function showControls(s: AppStatus | null | undefined): { update: boolean; quit: boolean } {
-  if (!s || s.app !== "kvista" || s.container) return { update: false, quit: false };
+  if (!s || s.app !== "kvista") return { update: false, quit: false };
   return { update: true, quit: s.quit };
 }
 

@@ -8,8 +8,8 @@
 // bin/kvista-next, checks it starts, then exits with RestartCode; the
 // launcher puts the new binary in place and starts it.
 //
-// A K-Vista started some other way (make run, a container, a cluster) shows
-// no Quit, and Update explains how to update it instead.
+// A K-Vista started some other way (make run) can quit
+// too, but Update explains how to update it instead.
 package appctl
 
 import (
@@ -45,8 +45,6 @@ const (
 	EnvSupervisor = "KVISTA_SUPERVISOR_PID"
 	// EnvBackground is "1" when the launcher runs in the background.
 	EnvBackground = "KVISTA_BACKGROUND"
-	// EnvRuntime is "container" in the container image.
-	EnvRuntime = "KVISTA_RUNTIME"
 )
 
 // RestartCode is the exit code that asks the launcher to start the new
@@ -64,7 +62,6 @@ type Status struct {
 	Instance   string      `json:"instance"`
 	Version    string      `json:"version"`
 	Background bool        `json:"background"`
-	Container  bool        `json:"container"`
 	Quit       bool        `json:"quit"`
 	Update     UpdateState `json:"update"`
 }
@@ -75,8 +72,6 @@ type Controller struct {
 	version     string
 	supervisor  int
 	background  bool
-	container   bool
-	canQuit     bool
 	unavailable string // why Update can't run, when upd is nil
 	upd         *Updater
 	exit        chan int
@@ -87,35 +82,22 @@ type Controller struct {
 // Options configure a Controller (see FromEnv).
 type Options struct {
 	Version    string
-	Loopback   bool   // K-Vista listens on 127.0.0.1 only
 	Root       string // the git clone; empty when not started by the launcher
 	Node       string // node executable for builds
 	Supervisor int
 	Background bool
-	Container  bool
 }
 
 // FromEnv reads what the launcher passed in the environment.
-func FromEnv(version string, loopback bool) *Controller {
+func FromEnv(version string) *Controller {
 	sup, _ := strconv.Atoi(os.Getenv(EnvSupervisor))
 	return New(Options{
 		Version:    version,
-		Loopback:   loopback,
 		Root:       os.Getenv(EnvRoot),
 		Node:       os.Getenv(EnvNode),
 		Supervisor: sup,
 		Background: os.Getenv(EnvBackground) == "1",
-		Container:  InContainer(),
 	})
-}
-
-// InContainer reports whether K-Vista runs in a container or a pod.
-func InContainer() bool {
-	if os.Getenv(EnvRuntime) == "container" || os.Getenv("KUBERNETES_SERVICE_HOST") != "" {
-		return true
-	}
-	_, err := os.Stat("/.dockerenv")
-	return err == nil
 }
 
 // New returns a Controller.
@@ -127,19 +109,12 @@ func New(o Options) *Controller {
 		version:    o.Version,
 		supervisor: o.Supervisor,
 		background: o.Background,
-		container:  o.Container,
-		canQuit:    o.Loopback && !o.Container,
 		exit:       make(chan int, 1),
 		delay:      300 * time.Millisecond,
 	}
-	switch {
-	case o.Container:
-		c.unavailable = "K-Vista runs in a container here, so it can't update itself. Update it by deploying a newer image."
-	case !o.Loopback:
-		c.unavailable = "Update works only for a K-Vista that runs on this computer (127.0.0.1)."
-	case o.Root == "":
+	if o.Root == "" {
 		c.unavailable = "K-Vista updates itself only when it is started with node kvista.cjs ui from a git clone. This one was started another way: pull the latest code, rebuild it (make build), and start it again."
-	default:
+	} else {
 		c.upd = launcherUpdater(o, c.restart)
 	}
 	return c
@@ -182,15 +157,11 @@ func (c *Controller) CheckEvery(ctx context.Context, first, every time.Duration)
 // Status is what GET /api/v1/app answers.
 func (c *Controller) Status() Status {
 	s := Status{App: "kvista", PID: os.Getpid(), Supervisor: c.supervisor, Instance: c.instance, Version: c.version,
-		Background: c.background, Container: c.container, Quit: c.canQuit}
+		Background: c.background, Quit: true}
 	if c.upd != nil {
 		s.Update = c.upd.State()
 	} else {
-		kind := "unavailable"
-		if c.container {
-			kind = "container"
-		}
-		s.Update = UpdateState{Kind: kind, Message: c.unavailable, Current: c.version, Commits: []Commit{}}
+		s.Update = UpdateState{Kind: "unavailable", Message: c.unavailable, Current: c.version, Commits: []Commit{}}
 	}
 	return s
 }
@@ -230,10 +201,6 @@ func confirmed(w http.ResponseWriter, r *http.Request) bool {
 
 func (c *Controller) quit(w http.ResponseWriter, r *http.Request) {
 	if !confirmed(w, r) {
-		return
-	}
-	if !c.canQuit {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Quit is not available here: K-Vista runs as a service."})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
